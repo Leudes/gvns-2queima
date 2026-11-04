@@ -6,6 +6,7 @@
 #include "VND.h"
 #include "Vizinhancas.h"
 
+#include <array>
 #include <string>
 
 struct ParametrosGVNS {
@@ -14,6 +15,11 @@ struct ParametrosGVNS {
     unsigned limite_sem_melhoria = 100;
     unsigned avaliacoes_por_vizinhanca = 100;
     unsigned avaliacoes_por_vnd = 2000;
+    unsigned avaliacoes_vnd_inicial = 1000;
+    unsigned limite_avaliacoes_total = 0;
+    double fracao_tempo_vnd_inicial = 0.25;
+    ConjuntoVizinhancas conjunto_vizinhancas =
+        ConjuntoVizinhancas::basicas;
 };
 
 struct ResultadoGVNS {
@@ -23,6 +29,15 @@ struct ResultadoGVNS {
     unsigned avaliacoes = 0;
     unsigned melhorias_do_gvns = 0;
     unsigned melhorias_da_busca_local = 0;
+    unsigned rodadas_solucao_inicial = 0;
+    unsigned rodadas_apos_vnd_inicial = 0;
+    unsigned perturbacoes_invalidas = 0;
+    std::array<unsigned, quantidade_de_vizinhancas>
+        movimentos_de_perturbacao = {};
+    std::array<EstatisticaVizinhanca, quantidade_de_vizinhancas>
+        estatisticas_das_vizinhancas = {};
+    std::string motivo_da_parada;
+    double tempo_ate_melhor_segundos = 0.0;
     double tempo_segundos = 0.0;
 };
 

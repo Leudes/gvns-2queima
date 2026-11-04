@@ -1,0 +1,296 @@
+#include "GVNSPermutacao.h"
+#include "Graph.h"
+
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <utility>
+
+struct ParametrosDoProgramaPermutacao {
+    std::string caminho_do_grafo;
+    std::string arquivo_de_saida = "resultados_gvns_permutacao.csv";
+    ParametrosGVNS gvns;
+    unsigned tentativas = 1;
+    unsigned long semente = 0;
+    bool modo_irace = false;
+};
+
+struct ResultadoDoProgramaPermutacao {
+    std::string nome_do_grafo;
+    std::size_t numero_de_vertices = 0;
+    std::size_t numero_de_arestas = 0;
+    float densidade = 0.0f;
+    unsigned long semente = 0;
+    ResultadoGVNSPermutacao gvns;
+};
+
+ParametrosDoProgramaPermutacao ler_argumentos_permutacao(
+    int argc,
+    char* argv[]);
+void mostrar_ajuda_permutacao(const char* nome_do_programa);
+void criar_cabecalho_permutacao(const std::string& nome_do_arquivo);
+void salvar_resultado_permutacao(
+    const std::string& nome_do_arquivo,
+    const ResultadoDoProgramaPermutacao& resultado);
+
+int main(int argc, char* argv[]) {
+    try {
+        ParametrosDoProgramaPermutacao parametros =
+            ler_argumentos_permutacao(argc, argv);
+
+        if (!parametros.modo_irace) {
+            criar_cabecalho_permutacao(parametros.arquivo_de_saida);
+        }
+
+        Graph grafo(parametros.caminho_do_grafo);
+        BuscaGVNSPermutacao gvns(grafo);
+
+        for (unsigned tentativa = 0;
+             tentativa < parametros.tentativas;
+             tentativa++) {
+
+            unsigned long semente = parametros.semente + tentativa;
+            ResultadoGVNSPermutacao resultado_gvns = gvns.executar(
+                parametros.gvns,
+                semente);
+
+            if (parametros.modo_irace) {
+                std::cout
+                    << resultado_gvns.melhor_solucao.avaliacao.rodadas
+                    << '\n';
+                continue;
+            }
+
+            ResultadoDoProgramaPermutacao resultado;
+            resultado.nome_do_grafo = std::filesystem::path(
+                parametros.caminho_do_grafo).filename().string();
+            resultado.numero_de_vertices = grafo.getOrder();
+            resultado.numero_de_arestas = grafo.getSize();
+            resultado.densidade = grafo.getDensity();
+            resultado.semente = semente;
+            resultado.gvns = std::move(resultado_gvns);
+
+            salvar_resultado_permutacao(
+                parametros.arquivo_de_saida,
+                resultado);
+        }
+    } catch (const std::exception& erro) {
+        std::cerr << "Erro: " << erro.what() << '\n';
+        return 1;
+    }
+
+    return 0;
+}
+
+ParametrosDoProgramaPermutacao ler_argumentos_permutacao(
+    int argc,
+    char* argv[]) {
+
+    if (argc < 2) {
+        mostrar_ajuda_permutacao(argv[0]);
+        throw std::invalid_argument("informe o arquivo do grafo");
+    }
+
+    ParametrosDoProgramaPermutacao parametros;
+    parametros.caminho_do_grafo = argv[1];
+
+    for (int posicao = 2; posicao < argc; posicao++) {
+        std::string argumento = argv[posicao];
+
+        auto proximo_valor = [&]() -> std::string {
+            if (posicao + 1 >= argc) {
+                throw std::invalid_argument(
+                    "falta o valor de " + argumento);
+            }
+            posicao++;
+            return argv[posicao];
+        };
+
+        if (argumento == "--tempo") {
+            parametros.gvns.tempo_limite_segundos =
+                std::stod(proximo_valor());
+        } else if (argumento == "--kmax") {
+            parametros.gvns.maior_intensidade =
+                std::stoul(proximo_valor());
+        } else if (argumento == "--sem-melhoria") {
+            parametros.gvns.limite_sem_melhoria =
+                std::stoul(proximo_valor());
+        } else if (argumento == "--avaliacoes-vizinhanca") {
+            parametros.gvns.avaliacoes_por_vizinhanca =
+                std::stoul(proximo_valor());
+        } else if (argumento == "--avaliacoes-vnd") {
+            parametros.gvns.avaliacoes_por_vnd =
+                std::stoul(proximo_valor());
+        } else if (argumento == "--avaliacoes-vnd-inicial") {
+            parametros.gvns.avaliacoes_vnd_inicial =
+                std::stoul(proximo_valor());
+        } else if (argumento == "--limite-avaliacoes") {
+            parametros.gvns.limite_avaliacoes_total =
+                std::stoul(proximo_valor());
+        } else if (argumento == "--fracao-vnd-inicial") {
+            parametros.gvns.fracao_tempo_vnd_inicial =
+                std::stod(proximo_valor());
+        } else if (argumento == "--trials") {
+            parametros.tentativas = std::stoul(proximo_valor());
+        } else if (argumento == "--seed") {
+            parametros.semente = std::stoul(proximo_valor());
+        } else if (argumento == "--output") {
+            parametros.arquivo_de_saida = proximo_valor();
+        } else if (argumento == "--irace") {
+            parametros.modo_irace = true;
+        } else if (argumento == "--help" || argumento == "-h") {
+            mostrar_ajuda_permutacao(argv[0]);
+            std::exit(0);
+        } else {
+            throw std::invalid_argument(
+                "argumento desconhecido: " + argumento);
+        }
+    }
+
+    if (parametros.tentativas == 0) {
+        throw std::invalid_argument("--trials deve ser maior que zero");
+    }
+    if (parametros.modo_irace && parametros.tentativas != 1) {
+        throw std::invalid_argument(
+            "o modo --irace exige --trials 1");
+    }
+    return parametros;
+}
+
+void mostrar_ajuda_permutacao(const char* nome_do_programa) {
+    std::cerr
+        << "Uso: " << nome_do_programa << " <grafo> [opcoes]\n"
+        << "GVNS com uma permutacao de todos os vertices.\n"
+        << "Opcoes:\n"
+        << "  --tempo SEGUNDOS\n"
+        << "  --kmax VALOR\n"
+        << "  --sem-melhoria VALOR\n"
+        << "  --avaliacoes-vizinhanca VALOR\n"
+        << "  --avaliacoes-vnd VALOR\n"
+        << "  --avaliacoes-vnd-inicial VALOR\n"
+        << "  --limite-avaliacoes VALOR (0 desativa)\n"
+        << "  --fracao-vnd-inicial VALOR (maior que 0 e ate 1)\n"
+        << "  --trials VALOR\n"
+        << "  --seed VALOR\n"
+        << "  --output ARQUIVO\n"
+        << "  --irace\n";
+}
+
+void criar_cabecalho_permutacao(const std::string& nome_do_arquivo) {
+    if (std::filesystem::exists(nome_do_arquivo)) {
+        return;
+    }
+
+    std::ofstream arquivo(nome_do_arquivo);
+    if (!arquivo) {
+        throw std::runtime_error(
+            "nao foi possivel criar " + nome_do_arquivo);
+    }
+
+    arquivo
+        << "graph_name,graph_order,graph_size,density,fitness_value,"
+        << "elapsed_time(microsecond),fontes_usadas,iteracoes,avaliacoes,"
+        << "melhorias_gvns,melhorias_busca_local,heuristica_inicial,seed,"
+        << "rodadas_inicial,rodadas_apos_vnd_inicial,motivo_parada,"
+        << "tempo_ate_melhor(microsecond)";
+
+    const TipoVizinhancaPermutacao tipos[
+        quantidade_de_vizinhancas_permutacao] = {
+        TipoVizinhancaPermutacao::realocacao,
+        TipoVizinhancaPermutacao::troca,
+        TipoVizinhancaPermutacao::reversao,
+        TipoVizinhancaPermutacao::insercao_de_bloco,
+        TipoVizinhancaPermutacao::troca_de_blocos
+    };
+
+    for (TipoVizinhancaPermutacao tipo : tipos) {
+        arquivo << ",vnd_" << nome_da_vizinhanca(tipo) << "_chamadas"
+                << ",vnd_" << nome_da_vizinhanca(tipo) << "_avaliacoes"
+                << ",vnd_" << nome_da_vizinhanca(tipo) << "_melhorias"
+                << ",vnd_" << nome_da_vizinhanca(tipo)
+                << "_tempo(microsecond)";
+    }
+
+    for (TipoVizinhancaPermutacao tipo : tipos) {
+        arquivo << ",perturbacao_" << nome_da_vizinhanca(tipo)
+                << "_movimentos";
+    }
+    arquivo << '\n';
+}
+
+void salvar_resultado_permutacao(
+    const std::string& nome_do_arquivo,
+    const ResultadoDoProgramaPermutacao& resultado) {
+
+    std::ofstream arquivo(nome_do_arquivo, std::ios::app);
+    if (!arquivo) {
+        throw std::runtime_error(
+            "nao foi possivel abrir " + nome_do_arquivo);
+    }
+
+    const ResultadoGVNSPermutacao& gvns = resultado.gvns;
+    const SolucaoPermutacao& melhor = gvns.melhor_solucao;
+    long long microssegundos = static_cast<long long>(
+        gvns.tempo_segundos * 1000000.0);
+    long long microssegundos_ate_melhor = static_cast<long long>(
+        gvns.tempo_ate_melhor_segundos * 1000000.0);
+
+    arquivo
+        << resultado.nome_do_grafo << ','
+        << resultado.numero_de_vertices << ','
+        << resultado.numero_de_arestas << ','
+        << resultado.densidade << ','
+        << melhor.avaliacao.rodadas << ','
+        << microssegundos << ','
+        << melhor.avaliacao.fontes_usadas << ','
+        << gvns.iteracoes << ','
+        << gvns.avaliacoes << ','
+        << gvns.melhorias_do_gvns << ','
+        << gvns.melhorias_da_busca_local << ','
+        << gvns.heuristica_inicial << ','
+        << resultado.semente << ','
+        << gvns.rodadas_solucao_inicial << ','
+        << gvns.rodadas_apos_vnd_inicial << ','
+        << gvns.motivo_da_parada << ','
+        << microssegundos_ate_melhor;
+
+    for (const EstatisticaVizinhanca& estatistica :
+         gvns.estatisticas_das_vizinhancas) {
+        long long tempo = static_cast<long long>(
+            estatistica.tempo_segundos * 1000000.0);
+        arquivo << ',' << estatistica.chamadas
+                << ',' << estatistica.avaliacoes
+                << ',' << estatistica.melhorias
+                << ',' << tempo;
+    }
+
+    for (unsigned movimentos : gvns.movimentos_de_perturbacao) {
+        arquivo << ',' << movimentos;
+    }
+    arquivo << '\n';
+
+    arquivo << "sequence,[ ";
+    for (std::size_t posicao = 0;
+         posicao < melhor.fontes_usadas.size();
+         posicao++) {
+        arquivo << melhor.fontes_usadas[posicao];
+        if (posicao + 1 < melhor.fontes_usadas.size()) {
+            arquivo << ' ';
+        }
+    }
+    arquivo << " ]\n";
+
+    arquivo << "permutation,[ ";
+    for (std::size_t posicao = 0;
+         posicao < melhor.permutacao.size();
+         posicao++) {
+        arquivo << melhor.permutacao[posicao];
+        if (posicao + 1 < melhor.permutacao.size()) {
+            arquivo << ' ';
+        }
+    }
+    arquivo << " ]\n";
+}

@@ -12,17 +12,26 @@ ResultadoVND VND::melhorar(
     std::mt19937& gerador,
     unsigned limite_por_vizinhanca,
     unsigned limite_total,
-    const std::chrono::steady_clock::time_point& limite_de_tempo) const {
+    const std::chrono::steady_clock::time_point& limite_de_tempo,
+    ConjuntoVizinhancas conjunto) const {
 
     ResultadoVND resultado;
 
-    const std::array<TipoVizinhanca, 5> ordem = {
+    std::vector<TipoVizinhanca> ordem = {
         TipoVizinhanca::remocao,
         TipoVizinhanca::substituicao,
         TipoVizinhanca::realocacao,
-        TipoVizinhanca::troca,
-        TipoVizinhanca::adicao
+        TipoVizinhanca::troca
     };
+
+    if (conjunto != ConjuntoVizinhancas::basicas) {
+        ordem.push_back(TipoVizinhanca::reversao);
+    }
+    if (conjunto == ConjuntoVizinhancas::ampliadas) {
+        ordem.push_back(TipoVizinhanca::realocacao_de_bloco);
+        ordem.push_back(TipoVizinhanca::troca_de_blocos);
+    }
+    ordem.push_back(TipoVizinhanca::adicao);
 
     std::size_t vizinhanca_atual = 0;
 
@@ -36,16 +45,31 @@ ResultadoVND VND::melhorar(
             limite_por_vizinhanca,
             avaliacoes_restantes);
 
+        TipoVizinhanca tipo = ordem[vizinhanca_atual];
+        std::size_t indice = indice_da_vizinhanca(tipo);
+        unsigned avaliacoes_antes = resultado.avaliacoes;
+        auto inicio = std::chrono::steady_clock::now();
+
         bool melhorou = vizinhancas.primeira_melhoria(
-            ordem[vizinhanca_atual],
+            tipo,
             solucao,
             gerador,
             limite_desta_busca,
             limite_de_tempo,
             resultado.avaliacoes);
 
+        auto fim = std::chrono::steady_clock::now();
+        EstatisticaVizinhanca& estatistica =
+            resultado.por_vizinhanca[indice];
+        estatistica.chamadas++;
+        estatistica.avaliacoes +=
+            resultado.avaliacoes - avaliacoes_antes;
+        estatistica.tempo_segundos +=
+            std::chrono::duration<double>(fim - inicio).count();
+
         if (melhorou) {
             resultado.melhorias++;
+            estatistica.melhorias++;
             vizinhanca_atual = 0;
         } else {
             vizinhanca_atual++;

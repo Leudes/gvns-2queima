@@ -1,8 +1,11 @@
 #include "Avaliador.h"
+#include "AvaliadorPermutacao.h"
 #include "GVNS.h"
+#include "GVNSPermutacao.h"
 #include "Graph.h"
 #include "VND.h"
 #include "Vizinhancas.h"
+#include "VizinhancasPermutacao.h"
 #include "heuristica_inicial/HeuristicaInicial.h"
 
 #include <cassert>
@@ -18,6 +21,19 @@ Graph criar_ciclo(int numero_vertices) {
         grafo.addEdge(
             static_cast<std::size_t>(vertice),
             static_cast<std::size_t>((vertice + 1) % numero_vertices));
+    }
+    return grafo;
+}
+
+Graph criar_caminho(int numero_vertices) {
+    Graph grafo;
+    if (numero_vertices == 1) {
+        grafo.addVertex(0);
+    }
+    for (int vertice = 0; vertice + 1 < numero_vertices; vertice++) {
+        grafo.addEdge(
+            static_cast<std::size_t>(vertice),
+            static_cast<std::size_t>(vertice + 1));
     }
     return grafo;
 }
@@ -75,11 +91,14 @@ void testar_vizinhancas_e_vnd() {
     auto limite = std::chrono::steady_clock::now() +
         std::chrono::seconds(1);
 
-    const std::array<TipoVizinhanca, 5> tipos = {
+    const std::array<TipoVizinhanca, 8> tipos = {
         TipoVizinhanca::remocao,
         TipoVizinhanca::substituicao,
         TipoVizinhanca::realocacao,
         TipoVizinhanca::troca,
+        TipoVizinhanca::reversao,
+        TipoVizinhanca::realocacao_de_bloco,
+        TipoVizinhanca::troca_de_blocos,
         TipoVizinhanca::adicao
     };
 
@@ -109,16 +128,27 @@ void testar_vizinhancas_e_vnd() {
     assert(!avaliador.melhor_que(antes, solucao));
     assert(resultado.avaliacoes <= 500);
 
+    Solucao solucao_ampliada = antes;
+    ResultadoVND resultado_ampliado = vnd.melhorar(
+        solucao_ampliada,
+        gerador,
+        50,
+        500,
+        limite,
+        ConjuntoVizinhancas::ampliadas);
+    assert(solucao_ampliada.avaliacao.completa);
+    assert(!avaliador.melhor_que(antes, solucao_ampliada));
+    assert(resultado_ampliado.avaliacoes <= 500);
+
     for (unsigned intensidade = 1; intensidade <= 5; intensidade++) {
-        unsigned avaliacoes = 0;
-        Solucao perturbada = vizinhancas.perturbar(
+        ResultadoPerturbacao perturbacao = vizinhancas.perturbar(
             solucao,
             intensidade,
             gerador,
-            avaliacoes,
+            100,
             limite);
-        assert(perturbada.avaliacao.completa);
-        assert(avaliacoes <= 20);
+        assert(perturbacao.solucao.avaliacao.completa);
+        assert(perturbacao.avaliacoes <= 100);
     }
 }
 
@@ -160,6 +190,9 @@ void testar_gvns_completo() {
     parametros.limite_sem_melhoria = 10;
     parametros.avaliacoes_por_vizinhanca = 30;
     parametros.avaliacoes_por_vnd = 200;
+    parametros.avaliacoes_vnd_inicial = 100;
+    parametros.limite_avaliacoes_total = 600;
+    parametros.conjunto_vizinhancas = ConjuntoVizinhancas::com_reversao;
 
     BuscaGVNS gvns(ciclo);
     ResultadoGVNS resultado = gvns.executar(parametros, 123);
@@ -169,6 +202,95 @@ void testar_gvns_completo() {
         referencia,
         resultado.melhor_solucao));
     assert(resultado.avaliacoes >= 2);
+    assert(resultado.avaliacoes <= parametros.limite_avaliacoes_total);
+    assert(!resultado.motivo_da_parada.empty());
+}
+
+void testar_avaliador_de_permutacao() {
+    Graph caminho = criar_caminho(5);
+    AvaliadorPermutacao avaliador(caminho);
+
+    std::vector<int> permutacao = {1, 3, 2, 0, 4};
+    SolucaoPermutacao solucao = avaliador.avaliar(permutacao);
+
+    assert(solucao.avaliacao.completa);
+    assert(solucao.avaliacao.rodadas == 4);
+    assert(solucao.fontes_usadas == std::vector<int>({1, 3, 0, 4}));
+    assert(avaliador.permutacao_valida(solucao.permutacao));
+    assert(!avaliador.permutacao_valida({0, 1, 1, 3, 4}));
+}
+
+void testar_vizinhancas_de_permutacao() {
+    Graph ciclo = criar_ciclo(12);
+    AvaliadorPermutacao avaliador(ciclo);
+    VizinhancasPermutacao vizinhancas(ciclo, avaliador);
+    std::mt19937 gerador(51);
+    std::vector<int> ordem = {0, 2, 4, 6, 8, 10, 1, 3, 5, 7, 9, 11};
+    SolucaoPermutacao inicial = avaliador.avaliar(ordem);
+
+    const std::array<TipoVizinhancaPermutacao, 5> tipos = {
+        TipoVizinhancaPermutacao::realocacao,
+        TipoVizinhancaPermutacao::troca,
+        TipoVizinhancaPermutacao::reversao,
+        TipoVizinhancaPermutacao::insercao_de_bloco,
+        TipoVizinhancaPermutacao::troca_de_blocos
+    };
+
+    for (TipoVizinhancaPermutacao tipo : tipos) {
+        SolucaoPermutacao candidata = inicial;
+        unsigned avaliacoes = 0;
+        auto limite = std::chrono::steady_clock::now() +
+            std::chrono::seconds(1);
+        vizinhancas.primeira_melhoria(
+            tipo,
+            candidata,
+            gerador,
+            100,
+            limite,
+            avaliacoes);
+
+        assert(avaliador.permutacao_valida(candidata.permutacao));
+        assert(candidata.avaliacao.completa);
+        assert(avaliacoes <= 100);
+    }
+
+    for (unsigned intensidade = 1; intensidade <= 5; intensidade++) {
+        auto limite = std::chrono::steady_clock::now() +
+            std::chrono::seconds(1);
+        ResultadoPerturbacaoPermutacao perturbacao =
+            vizinhancas.perturbar(
+                inicial,
+                intensidade,
+                gerador,
+                10,
+                limite);
+        assert(avaliador.permutacao_valida(
+            perturbacao.solucao.permutacao));
+        assert(perturbacao.solucao.avaliacao.completa);
+        assert(perturbacao.avaliacoes <= 1);
+    }
+}
+
+void testar_gvns_de_permutacao() {
+    Graph ciclo = criar_ciclo(20);
+    AvaliadorPermutacao avaliador(ciclo);
+
+    ParametrosGVNS parametros;
+    parametros.tempo_limite_segundos = 0.05;
+    parametros.maior_intensidade = 3;
+    parametros.limite_sem_melhoria = 10;
+    parametros.avaliacoes_por_vizinhanca = 30;
+    parametros.avaliacoes_por_vnd = 200;
+    parametros.avaliacoes_vnd_inicial = 100;
+    parametros.limite_avaliacoes_total = 600;
+
+    BuscaGVNSPermutacao gvns(ciclo);
+    ResultadoGVNSPermutacao resultado = gvns.executar(parametros, 123);
+
+    assert(resultado.melhor_solucao.avaliacao.completa);
+    assert(avaliador.permutacao_valida(
+        resultado.melhor_solucao.permutacao));
+    assert(resultado.avaliacoes <= parametros.limite_avaliacoes_total);
 }
 
 int main() {
@@ -177,6 +299,9 @@ int main() {
     testar_vizinhancas_e_vnd();
     testar_rejeicao_sem_reparo();
     testar_gvns_completo();
+    testar_avaliador_de_permutacao();
+    testar_vizinhancas_de_permutacao();
+    testar_gvns_de_permutacao();
 
     std::cout << "Todos os testes do GVNS passaram.\n";
     return 0;

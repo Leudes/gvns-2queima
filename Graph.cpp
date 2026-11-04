@@ -114,8 +114,8 @@ size_t Graph::getMaxDegree() const {
     return maxDegree;
 }
 
-const std::vector<size_t>& Graph::getNeighbors(size_t vertex) const {
-    return adjList.at(vertex);
+const std::vector<size_t>& Graph::getNeighbors(size_t vertex) const noexcept {
+    return adjList[vertex];
 }
 
 bool Graph::vertexExists(size_t vertex) const {

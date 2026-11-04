@@ -1,0 +1,20 @@
+# Parametros recomendados para a futura calibracao do GVNS com irace.
+
+kmax                     "--kmax "                     i  (2, 15)
+sem_melhoria             "--sem-melhoria "             i  (50, 800)
+avaliacoes_vizinhanca    "--avaliacoes-vizinhanca "    i  (20, 300)
+avaliacoes_vnd           "--avaliacoes-vnd "           i  (500, 8000)
+avaliacoes_vnd_inicial   "--avaliacoes-vnd-inicial "   i  (500, 10000)
+fracao_vnd_inicial       "--fracao-vnd-inicial "       r  (0.10, 0.35)
+
+[forbidden]
+(avaliacoes_vnd < 6 * avaliacoes_vizinhanca) | (avaliacoes_vnd_inicial < 6 * avaliacoes_vizinhanca)
+
+[fixed]
+versao = fontes_com_reversao
+opcao = --com-reversao
+limite_tempo_s = 60
+limite_avaliacoes = 0
+trials = 1
+vizinhancas_bloco = desativadas
+maxExperiments = 1000

@@ -1,7 +1,14 @@
 *.o
 *.d
+*.pyc
+__pycache__/
 
 gvns-2queima
+gvns-permutacao
 test_gvns
 heuristica_inicial/grau_relativo
 heuristica_inicial/grau_relativo_gatilho
+
+# Saidas locais dos executaveis e benchmarks
+resultados_gvns*.csv
+benchmark/results/

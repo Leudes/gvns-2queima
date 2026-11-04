@@ -13,7 +13,14 @@ private:
 public:
     explicit Avaliador(const Graph& grafo_recebido);
 
+    AvaliacaoSolucao avaliar_valor(
+        const std::vector<int>& fontes) const;
+
     Solucao avaliar(const std::vector<int>& fontes) const;
+
+    bool melhor_que(
+        const AvaliacaoSolucao& candidata,
+        const AvaliacaoSolucao& referencia) const;
 
     bool melhor_que(
         const Solucao& candidata,

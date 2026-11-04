@@ -116,6 +116,21 @@ ParametrosDoPrograma ler_argumentos(int argc, char* argv[]) {
         } else if (argumento == "--avaliacoes-vnd") {
             parametros.gvns.avaliacoes_por_vnd =
                 std::stoul(proximo_valor());
+        } else if (argumento == "--avaliacoes-vnd-inicial") {
+            parametros.gvns.avaliacoes_vnd_inicial =
+                std::stoul(proximo_valor());
+        } else if (argumento == "--limite-avaliacoes") {
+            parametros.gvns.limite_avaliacoes_total =
+                std::stoul(proximo_valor());
+        } else if (argumento == "--fracao-vnd-inicial") {
+            parametros.gvns.fracao_tempo_vnd_inicial =
+                std::stod(proximo_valor());
+        } else if (argumento == "--vizinhancas-ampliadas") {
+            parametros.gvns.conjunto_vizinhancas =
+                ConjuntoVizinhancas::ampliadas;
+        } else if (argumento == "--com-reversao") {
+            parametros.gvns.conjunto_vizinhancas =
+                ConjuntoVizinhancas::com_reversao;
         } else if (argumento == "--trials") {
             parametros.tentativas = std::stoul(proximo_valor());
         } else if (argumento == "--seed") {
@@ -154,6 +169,11 @@ void mostrar_ajuda(const char* nome_do_programa) {
         << "  --sem-melhoria VALOR\n"
         << "  --avaliacoes-vizinhanca VALOR\n"
         << "  --avaliacoes-vnd VALOR\n"
+        << "  --avaliacoes-vnd-inicial VALOR\n"
+        << "  --limite-avaliacoes VALOR (0 desativa)\n"
+        << "  --fracao-vnd-inicial VALOR (maior que 0 e ate 1)\n"
+        << "  --com-reversao\n"
+        << "  --vizinhancas-ampliadas\n"
         << "  --trials VALOR\n"
         << "  --seed VALOR\n"
         << "  --output ARQUIVO\n"
@@ -174,7 +194,35 @@ void criar_cabecalho_se_necessario(const std::string& nome_do_arquivo) {
     arquivo
         << "graph_name,graph_order,graph_size,density,fitness_value,"
         << "elapsed_time(microsecond),fontes_usadas,iteracoes,avaliacoes,"
-        << "melhorias_gvns,melhorias_busca_local,heuristica_inicial,seed\n";
+        << "melhorias_gvns,melhorias_busca_local,heuristica_inicial,seed,"
+        << "rodadas_inicial,rodadas_apos_vnd_inicial,"
+        << "perturbacoes_invalidas,motivo_parada,"
+        << "tempo_ate_melhor(microsecond)";
+
+    const TipoVizinhanca tipos[quantidade_de_vizinhancas] = {
+        TipoVizinhanca::remocao,
+        TipoVizinhanca::substituicao,
+        TipoVizinhanca::realocacao,
+        TipoVizinhanca::troca,
+        TipoVizinhanca::reversao,
+        TipoVizinhanca::realocacao_de_bloco,
+        TipoVizinhanca::troca_de_blocos,
+        TipoVizinhanca::adicao
+    };
+
+    for (TipoVizinhanca tipo : tipos) {
+        arquivo << ",vnd_" << nome_da_vizinhanca(tipo) << "_chamadas"
+                << ",vnd_" << nome_da_vizinhanca(tipo) << "_avaliacoes"
+                << ",vnd_" << nome_da_vizinhanca(tipo) << "_melhorias"
+                << ",vnd_" << nome_da_vizinhanca(tipo)
+                << "_tempo(microsecond)";
+    }
+
+    for (TipoVizinhanca tipo : tipos) {
+        arquivo << ",perturbacao_" << nome_da_vizinhanca(tipo)
+                << "_movimentos";
+    }
+    arquivo << '\n';
 }
 
 void salvar_resultado(
@@ -191,6 +239,8 @@ void salvar_resultado(
     const Solucao& melhor = gvns.melhor_solucao;
     long long microssegundos = static_cast<long long>(
         gvns.tempo_segundos * 1000000.0);
+    long long microssegundos_ate_melhor = static_cast<long long>(
+        gvns.tempo_ate_melhor_segundos * 1000000.0);
 
     arquivo
         << resultado.nome_do_grafo << ','
@@ -205,7 +255,27 @@ void salvar_resultado(
         << gvns.melhorias_do_gvns << ','
         << gvns.melhorias_da_busca_local << ','
         << gvns.heuristica_inicial << ','
-        << resultado.semente << '\n';
+        << resultado.semente << ','
+        << gvns.rodadas_solucao_inicial << ','
+        << gvns.rodadas_apos_vnd_inicial << ','
+        << gvns.perturbacoes_invalidas << ','
+        << gvns.motivo_da_parada << ','
+        << microssegundos_ate_melhor;
+
+    for (const EstatisticaVizinhanca& estatistica :
+         gvns.estatisticas_das_vizinhancas) {
+        long long tempo = static_cast<long long>(
+            estatistica.tempo_segundos * 1000000.0);
+        arquivo << ',' << estatistica.chamadas
+                << ',' << estatistica.avaliacoes
+                << ',' << estatistica.melhorias
+                << ',' << tempo;
+    }
+
+    for (unsigned movimentos : gvns.movimentos_de_perturbacao) {
+        arquivo << ',' << movimentos;
+    }
+    arquivo << '\n';
 
     // Mantem o mesmo formato ja usado pelas versoes do BRKGA.
     arquivo << "sequence,[ ";
