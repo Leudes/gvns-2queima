@@ -13,6 +13,7 @@ REPETICOES="${REPETICOES:-15}"
 TEMPO="${TEMPO:-300}"
 SEMENTE_INICIAL="${SEMENTE_INICIAL:-20261120}"
 LIMITE_INSTANCIAS="${LIMITE_INSTANCIAS:-0}"
+TRABALHADORES="${TRABALHADORES:-1}"
 
 PASTA_REPOSITORIO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 EXECUTAVEL="$PASTA_REPOSITORIO/gvns-2queima"
@@ -20,6 +21,14 @@ EXECUTAVEL="$PASTA_REPOSITORIO/gvns-2queima"
 [[ -d "$PASTA_GRAFOS" ]] || { echo "Pasta inexistente: $PASTA_GRAFOS" >&2; exit 1; }
 [[ -x "$EXECUTAVEL" ]] || { echo "Compile primeiro: make gvns-2queima" >&2; exit 1; }
 [[ "$REPETICOES" =~ ^[1-9][0-9]*$ ]] || { echo "REPETICOES invalido" >&2; exit 1; }
+[[ "$TRABALHADORES" =~ ^[1-9][0-9]*$ ]] || { echo "TRABALHADORES invalido" >&2; exit 1; }
+
+if (( TRABALHADORES > 1 )) &&
+   (( BASH_VERSINFO[0] < 5 ||
+      (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] < 1) )); then
+    echo "TRABALHADORES > 1 exige Bash 5.1 ou mais recente" >&2
+    exit 1
+fi
 
 PASTA_RESULTADOS="$PASTA_SAIDA/por_grafo/resultados"
 PASTA_CONVERGENCIA="$PASTA_SAIDA/por_grafo/convergencia"
@@ -50,16 +59,18 @@ guardar_incompleto() {
     fi
 }
 
-total=${#GRAFOS[@]}
-for indice in "${!GRAFOS[@]}"; do
-    grafo="${GRAFOS[$indice]}"
+executar_grafo() {
+    local indice="$1"
+    local grafo="$2"
+    local nome resultado convergencia
+
     nome="$(basename "${grafo%.txt}")"
     resultado="$PASTA_RESULTADOS/$nome.csv"
     convergencia="$PASTA_CONVERGENCIA/$nome.csv"
 
     if resultado_completo "$resultado" "$convergencia"; then
         echo "[$((indice + 1))/$total] $nome: ja concluido"
-        continue
+        return 0
     fi
 
     guardar_incompleto "$resultado"
@@ -80,7 +91,47 @@ for indice in "${!GRAFOS[@]}"; do
         --seed "$SEMENTE_INICIAL" \
         --output "$resultado" \
         --convergence "$convergencia"
+
+    echo "[$((indice + 1))/$total] $nome: concluido"
+}
+
+esperar_um_trabalhador() {
+    local pid_concluido=""
+
+    if ! wait -n -p pid_concluido; then
+        echo "Um trabalhador terminou com erro" >&2
+        houve_falha=1
+    fi
+
+    if [[ -n "$pid_concluido" ]]; then
+        unset 'trabalhadores_ativos[$pid_concluido]'
+    fi
+}
+
+total=${#GRAFOS[@]}
+houve_falha=0
+declare -A trabalhadores_ativos=()
+
+echo "Executando com $TRABALHADORES trabalhador(es) independente(s)"
+
+for indice in "${!GRAFOS[@]}"; do
+    executar_grafo "$indice" "${GRAFOS[$indice]}" &
+    pid=$!
+    trabalhadores_ativos[$pid]="${GRAFOS[$indice]}"
+
+    if (( ${#trabalhadores_ativos[@]} >= TRABALHADORES )); then
+        esperar_um_trabalhador
+    fi
 done
+
+while (( ${#trabalhadores_ativos[@]} > 0 )); do
+    esperar_um_trabalhador
+done
+
+if (( houve_falha )); then
+    echo "Experimento interrompido porque pelo menos um grafo falhou" >&2
+    exit 1
+fi
 
 consolidar_csvs() {
     local pasta_origem="$1"
