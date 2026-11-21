@@ -8,9 +8,18 @@
 
 #include <array>
 #include <string>
+#include <vector>
+
+struct PontoConvergenciaGVNS {
+    double tempo_segundos = 0.0;
+    unsigned iteracoes = 0;
+    unsigned avaliacoes = 0;
+    int melhor_valor = 0;
+    std::string evento;
+};
 
 struct ParametrosGVNS {
-    double tempo_limite_segundos = 10.0;
+    double tempo_limite_segundos = 300.0;
     unsigned maior_intensidade = 5;
     unsigned limite_sem_melhoria = 100;
     unsigned avaliacoes_por_vizinhanca = 100;
@@ -39,6 +48,7 @@ struct ResultadoGVNS {
     std::string motivo_da_parada;
     double tempo_ate_melhor_segundos = 0.0;
     double tempo_segundos = 0.0;
+    std::vector<PontoConvergenciaGVNS> convergencia;
 };
 
 class BuscaGVNS {

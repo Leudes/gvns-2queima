@@ -1,0 +1,13 @@
+parameterFile = "./parameters.txt"
+execDir = "."
+trainInstancesDir = "../../BRKGA/graph_dataset/splits/irace"
+targetRunner = "./target-runner"
+logFile = "./irace-gvns.Rdata"
+
+maxExperiments = 1000
+firstTest = 5
+eachTest = 1
+sampleInstances = 1
+parallel = 1
+targetRunnerTimeout = 330
+seed = 20261118

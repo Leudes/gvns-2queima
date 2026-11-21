@@ -124,6 +124,15 @@ ResultadoGVNSPermutacao BuscaGVNSPermutacao::executar(
     }
 
     resultado.rodadas_solucao_inicial = atual.avaliacao.rodadas;
+    resultado.tempo_ate_melhor_segundos =
+        std::chrono::duration<double>(
+            std::chrono::steady_clock::now() - inicio).count();
+    resultado.convergencia.push_back({
+        resultado.tempo_ate_melhor_segundos,
+        resultado.iteracoes,
+        resultado.avaliacoes,
+        atual.avaliacao.rodadas,
+        "initial_solution"});
     SolucaoPermutacao antes_do_primeiro_vnd = atual;
 
     auto duracao_vnd_inicial = std::chrono::duration<double>(
@@ -155,11 +164,18 @@ ResultadoGVNSPermutacao BuscaGVNSPermutacao::executar(
         primeiro_vnd.por_vizinhanca);
     resultado.rodadas_apos_vnd_inicial = atual.avaliacao.rodadas;
 
+    double tempo_apos_vnd_inicial =
+        std::chrono::duration<double>(
+            std::chrono::steady_clock::now() - inicio).count();
     if (avaliador.melhor_que(atual, antes_do_primeiro_vnd)) {
-        resultado.tempo_ate_melhor_segundos =
-            std::chrono::duration<double>(
-                std::chrono::steady_clock::now() - inicio).count();
+        resultado.tempo_ate_melhor_segundos = tempo_apos_vnd_inicial;
     }
+    resultado.convergencia.push_back({
+        tempo_apos_vnd_inicial,
+        resultado.iteracoes,
+        resultado.avaliacoes,
+        atual.avaliacao.rodadas,
+        "initial_vnd"});
 
     SolucaoPermutacao melhor = atual;
     unsigned sem_melhoria = 0;
@@ -233,6 +249,12 @@ ResultadoGVNSPermutacao BuscaGVNSPermutacao::executar(
                     resultado.tempo_ate_melhor_segundos =
                         std::chrono::duration<double>(
                             std::chrono::steady_clock::now() - inicio).count();
+                    resultado.convergencia.push_back({
+                        resultado.tempo_ate_melhor_segundos,
+                        resultado.iteracoes,
+                        resultado.avaliacoes,
+                        melhor.avaliacao.rodadas,
+                        "improvement"});
                 }
             } else {
                 sem_melhoria++;
@@ -245,13 +267,22 @@ ResultadoGVNSPermutacao BuscaGVNSPermutacao::executar(
     resultado.tempo_segundos =
         std::chrono::duration<double>(fim - inicio).count();
 
-    if (parametros.limite_avaliacoes_total != 0 &&
+    resultado.convergencia.push_back({
+        resultado.tempo_segundos,
+        resultado.iteracoes,
+        resultado.avaliacoes,
+        melhor.avaliacao.rodadas,
+        "end"});
+
+    if (fim >= limite_de_tempo) {
+        resultado.motivo_da_parada = "time_limit";
+    } else if (parametros.limite_avaliacoes_total != 0 &&
         resultado.avaliacoes >= parametros.limite_avaliacoes_total) {
-        resultado.motivo_da_parada = "limite_de_avaliacoes";
+        resultado.motivo_da_parada = "evaluation_limit";
     } else if (sem_melhoria >= parametros.limite_sem_melhoria) {
-        resultado.motivo_da_parada = "sem_melhoria";
+        resultado.motivo_da_parada = "stagnation";
     } else {
-        resultado.motivo_da_parada = "tempo";
+        resultado.motivo_da_parada = "completed";
     }
 
     resultado.melhor_solucao = std::move(melhor);

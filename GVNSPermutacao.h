@@ -28,6 +28,7 @@ struct ResultadoGVNSPermutacao {
     std::string motivo_da_parada;
     double tempo_ate_melhor_segundos = 0.0;
     double tempo_segundos = 0.0;
+    std::vector<PontoConvergenciaGVNS> convergencia;
 };
 
 class BuscaGVNSPermutacao {

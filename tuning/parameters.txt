@@ -1,4 +1,5 @@
-# Parametros recomendados para a futura calibracao do GVNS com irace.
+# Parametros calibrados pelo irace para o GVNS de fontes com reversao.
+# Os parametros fixos ficam no target-runner e nao aparecem neste arquivo.
 
 kmax                     "--kmax "                     i  (2, 15)
 sem_melhoria             "--sem-melhoria "             i  (50, 800)
@@ -10,11 +11,5 @@ fracao_vnd_inicial       "--fracao-vnd-inicial "       r  (0.10, 0.35)
 [forbidden]
 (avaliacoes_vnd < 6 * avaliacoes_vizinhanca) | (avaliacoes_vnd_inicial < 6 * avaliacoes_vizinhanca)
 
-[fixed]
-versao = fontes_com_reversao
-opcao = --com-reversao
-limite_tempo_s = 60
-limite_avaliacoes = 0
-trials = 1
-vizinhancas_bloco = desativadas
-maxExperiments = 1000
+[global]
+digits = 4

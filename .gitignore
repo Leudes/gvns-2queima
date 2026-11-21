@@ -12,3 +12,12 @@ heuristica_inicial/grau_relativo_gatilho
 # Saidas locais dos executaveis e benchmarks
 resultados_gvns*.csv
 benchmark/results/
+
+# Arquivos temporarios e binarios gerados pelo irace
+tuning/*.Rdata
+tuning/*.rda
+tuning/*.log
+tuning/scenario-verificacao.txt
+
+# Saidas dos experimentos finais (mantidas na VM ou baixadas separadamente)
+resultados_finais/

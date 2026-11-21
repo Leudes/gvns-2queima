@@ -209,28 +209,18 @@ def avaliar_sequencia(adjacencias, sequencia):
     return rodadas
 
 
-def extrair_lista(linha):
-    conteudo = linha.split("[", 1)[1].split("]", 1)[0]
-    return [int(valor) for valor in conteudo.split()]
-
-
 def ler_saida_gvns(caminho, versao, numero_vertices):
-    linhas = caminho.read_text(encoding="utf-8").splitlines()
-    if len(linhas) < 3:
+    with caminho.open(encoding="utf-8", newline="") as arquivo:
+        linhas = list(csv.DictReader(arquivo))
+    if len(linhas) != 1:
         raise ValueError(f"saida incompleta produzida por {versao}")
-
-    cabecalho = next(csv.reader([linhas[0]]))
-    valores = next(csv.reader([linhas[1]]))
-    resultado = dict(zip(cabecalho, valores))
-
-    if not linhas[2].startswith("sequence,"):
-        raise ValueError("sequencia ausente na saida do GVNS")
-    sequencia = extrair_lista(linhas[2])
+    resultado = linhas[0]
+    sequencia = [int(valor) for valor in resultado["sequence"].split()]
 
     if versao == "GVNS_permutacao":
-        if len(linhas) < 4 or not linhas[3].startswith("permutation,"):
-            raise ValueError("permutacao ausente na saida")
-        permutacao = extrair_lista(linhas[3])
+        permutacao = [
+            int(valor) for valor in resultado["permutation"].split()
+        ]
         if sorted(permutacao) != list(range(numero_vertices)):
             raise ValueError("a solucao nao e uma permutacao completa")
 

@@ -1,10 +1,12 @@
 #include "GVNSPermutacao.h"
 #include "Graph.h"
+#include "SaidaExperimento.h"
 
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -12,6 +14,7 @@
 struct ParametrosDoProgramaPermutacao {
     std::string caminho_do_grafo;
     std::string arquivo_de_saida = "resultados_gvns_permutacao.csv";
+    std::string arquivo_de_convergencia;
     ParametrosGVNS gvns;
     unsigned tentativas = 1;
     unsigned long semente = 0;
@@ -23,7 +26,10 @@ struct ResultadoDoProgramaPermutacao {
     std::size_t numero_de_vertices = 0;
     std::size_t numero_de_arestas = 0;
     float densidade = 0.0f;
+    std::string algoritmo = "gvns_permutation";
+    unsigned tentativa = 0;
     unsigned long semente = 0;
+    double tempo_limite_segundos = 0.0;
     ResultadoGVNSPermutacao gvns;
 };
 
@@ -43,6 +49,11 @@ int main(int argc, char* argv[]) {
 
         if (!parametros.modo_irace) {
             criar_cabecalho_permutacao(parametros.arquivo_de_saida);
+            if (!parametros.arquivo_de_convergencia.empty()) {
+                garantir_cabecalho_csv(
+                    parametros.arquivo_de_convergencia,
+                    cabecalho_convergencia_gvns());
+            }
         }
 
         Graph grafo(parametros.caminho_do_grafo);
@@ -70,12 +81,22 @@ int main(int argc, char* argv[]) {
             resultado.numero_de_vertices = grafo.getOrder();
             resultado.numero_de_arestas = grafo.getSize();
             resultado.densidade = grafo.getDensity();
+            resultado.tentativa = tentativa + 1;
             resultado.semente = semente;
+            resultado.tempo_limite_segundos =
+                parametros.gvns.tempo_limite_segundos;
             resultado.gvns = std::move(resultado_gvns);
 
             salvar_resultado_permutacao(
                 parametros.arquivo_de_saida,
                 resultado);
+            salvar_convergencia_gvns(
+                parametros.arquivo_de_convergencia,
+                resultado.algoritmo,
+                resultado.nome_do_grafo,
+                resultado.tentativa,
+                resultado.semente,
+                resultado.gvns.convergencia);
         }
     } catch (const std::exception& erro) {
         std::cerr << "Erro: " << erro.what() << '\n';
@@ -139,6 +160,9 @@ ParametrosDoProgramaPermutacao ler_argumentos_permutacao(
             parametros.semente = std::stoul(proximo_valor());
         } else if (argumento == "--output") {
             parametros.arquivo_de_saida = proximo_valor();
+        } else if (argumento == "--convergence" ||
+                   argumento == "--convergencia") {
+            parametros.arquivo_de_convergencia = proximo_valor();
         } else if (argumento == "--irace") {
             parametros.modo_irace = true;
         } else if (argumento == "--help" || argumento == "-h") {
@@ -176,21 +200,13 @@ void mostrar_ajuda_permutacao(const char* nome_do_programa) {
         << "  --trials VALOR\n"
         << "  --seed VALOR\n"
         << "  --output ARQUIVO\n"
+        << "  --convergence ARQUIVO\n"
         << "  --irace\n";
 }
 
 void criar_cabecalho_permutacao(const std::string& nome_do_arquivo) {
-    if (std::filesystem::exists(nome_do_arquivo)) {
-        return;
-    }
-
-    std::ofstream arquivo(nome_do_arquivo);
-    if (!arquivo) {
-        throw std::runtime_error(
-            "nao foi possivel criar " + nome_do_arquivo);
-    }
-
-    arquivo
+    std::ostringstream cabecalho;
+    cabecalho
         << "graph_name,graph_order,graph_size,density,fitness_value,"
         << "elapsed_time(microsecond),fontes_usadas,iteracoes,avaliacoes,"
         << "melhorias_gvns,melhorias_busca_local,heuristica_inicial,seed,"
@@ -207,7 +223,7 @@ void criar_cabecalho_permutacao(const std::string& nome_do_arquivo) {
     };
 
     for (TipoVizinhancaPermutacao tipo : tipos) {
-        arquivo << ",vnd_" << nome_da_vizinhanca(tipo) << "_chamadas"
+        cabecalho << ",vnd_" << nome_da_vizinhanca(tipo) << "_chamadas"
                 << ",vnd_" << nome_da_vizinhanca(tipo) << "_avaliacoes"
                 << ",vnd_" << nome_da_vizinhanca(tipo) << "_melhorias"
                 << ",vnd_" << nome_da_vizinhanca(tipo)
@@ -215,10 +231,14 @@ void criar_cabecalho_permutacao(const std::string& nome_do_arquivo) {
     }
 
     for (TipoVizinhancaPermutacao tipo : tipos) {
-        arquivo << ",perturbacao_" << nome_da_vizinhanca(tipo)
+        cabecalho << ",perturbacao_" << nome_da_vizinhanca(tipo)
                 << "_movimentos";
     }
-    arquivo << '\n';
+    cabecalho
+        << ",algorithm,trial,elapsed_time_seconds,time_to_best_seconds,"
+        << "time_limit_seconds,budget_fraction_to_best,"
+        << "sequence,permutation";
+    garantir_cabecalho_csv(nome_do_arquivo, cabecalho.str());
 }
 
 void salvar_resultado_permutacao(
@@ -270,27 +290,16 @@ void salvar_resultado_permutacao(
     for (unsigned movimentos : gvns.movimentos_de_perturbacao) {
         arquivo << ',' << movimentos;
     }
+    arquivo << ',' << resultado.algoritmo
+            << ',' << resultado.tentativa
+            << ',' << gvns.tempo_segundos
+            << ',' << gvns.tempo_ate_melhor_segundos
+            << ',' << resultado.tempo_limite_segundos
+            << ',' << gvns.tempo_ate_melhor_segundos /
+                           resultado.tempo_limite_segundos
+            << ',';
+    salvar_vetor_na_celula_csv(arquivo, melhor.fontes_usadas);
+    arquivo << ',';
+    salvar_vetor_na_celula_csv(arquivo, melhor.permutacao);
     arquivo << '\n';
-
-    arquivo << "sequence,[ ";
-    for (std::size_t posicao = 0;
-         posicao < melhor.fontes_usadas.size();
-         posicao++) {
-        arquivo << melhor.fontes_usadas[posicao];
-        if (posicao + 1 < melhor.fontes_usadas.size()) {
-            arquivo << ' ';
-        }
-    }
-    arquivo << " ]\n";
-
-    arquivo << "permutation,[ ";
-    for (std::size_t posicao = 0;
-         posicao < melhor.permutacao.size();
-         posicao++) {
-        arquivo << melhor.permutacao[posicao];
-        if (posicao + 1 < melhor.permutacao.size()) {
-            arquivo << ' ';
-        }
-    }
-    arquivo << " ]\n";
 }

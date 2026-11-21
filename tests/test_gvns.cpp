@@ -204,6 +204,11 @@ void testar_gvns_completo() {
     assert(resultado.avaliacoes >= 2);
     assert(resultado.avaliacoes <= parametros.limite_avaliacoes_total);
     assert(!resultado.motivo_da_parada.empty());
+    assert(resultado.tempo_ate_melhor_segundos > 0.0);
+    assert(resultado.tempo_ate_melhor_segundos <= resultado.tempo_segundos);
+    assert(resultado.convergencia.size() >= 3);
+    assert(resultado.convergencia.front().evento == "initial_solution");
+    assert(resultado.convergencia.back().evento == "end");
 }
 
 void testar_avaliador_de_permutacao() {
@@ -291,6 +296,11 @@ void testar_gvns_de_permutacao() {
     assert(avaliador.permutacao_valida(
         resultado.melhor_solucao.permutacao));
     assert(resultado.avaliacoes <= parametros.limite_avaliacoes_total);
+    assert(resultado.tempo_ate_melhor_segundos > 0.0);
+    assert(resultado.tempo_ate_melhor_segundos <= resultado.tempo_segundos);
+    assert(resultado.convergencia.size() >= 3);
+    assert(resultado.convergencia.front().evento == "initial_solution");
+    assert(resultado.convergencia.back().evento == "end");
 }
 
 int main() {
