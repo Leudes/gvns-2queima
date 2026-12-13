@@ -59,7 +59,7 @@ ResultadoGVNS BuscaGVNS::executar(
         parametros.fracao_tempo_vnd_inicial <= 0.0 ||
         parametros.fracao_tempo_vnd_inicial > 1.0 ||
         (parametros.limite_avaliacoes_total != 0 &&
-         parametros.limite_avaliacoes_total < 2)) {
+         parametros.limite_avaliacoes_total < 4)) {
         throw std::invalid_argument(
             "Todos os parametros do GVNS devem ser maiores que zero");
     }
@@ -74,23 +74,26 @@ ResultadoGVNS BuscaGVNS::executar(
         std::chrono::duration_cast<std::chrono::steady_clock::duration>(
             duracao);
 
-    SolucaoInicial inicial_grau = construir_por_grau_relativo(grafo);
-    SolucaoInicial inicial_combinada =
-        construir_por_grau_relativo_e_gatilho(grafo);
+    SolucaoInicial inicial_folhas = construir_por_folhas_e_soma(grafo);
+    Solucao atual = avaliador.avaliar(inicial_folhas.fontes_de_queima);
+    resultado.heuristica_inicial = "folhas_soma";
+    resultado.avaliacoes++;
 
-    Solucao por_grau = avaliador.avaliar(
-        inicial_grau.fontes_de_queima);
-    Solucao combinada = avaliador.avaliar(
-        inicial_combinada.fontes_de_queima);
-    resultado.avaliacoes += 2;
-
-    Solucao atual;
-    if (avaliador.melhor_que(combinada, por_grau)) {
-        atual = std::move(combinada);
-        resultado.heuristica_inicial = "grau_relativo_e_gatilho";
-    } else {
-        atual = std::move(por_grau);
-        resultado.heuristica_inicial = "grau_relativo";
+    // Em empate completo, fica a primeira construção na ordem de avaliação.
+    using Construtor = SolucaoInicial (*)(const Graph&);
+    const std::pair<const char*, Construtor> demais_construcoes[] = {
+        {"grau_relativo", construir_por_grau_relativo},
+        {"grau_relativo_e_gatilho", construir_por_grau_relativo_e_gatilho},
+        {"soma_grau_relativo_e_gatilho", construir_por_soma_de_grau_e_gatilho},
+    };
+    for (auto [nome, construir] : demais_construcoes) {
+        SolucaoInicial inicial = construir(grafo);
+        Solucao candidata = avaliador.avaliar(inicial.fontes_de_queima);
+        resultado.avaliacoes++;
+        if (avaliador.melhor_que(candidata, atual)) {
+            atual = std::move(candidata);
+            resultado.heuristica_inicial = nome;
+        }
     }
 
     resultado.rodadas_solucao_inicial = atual.avaliacao.rodadas;

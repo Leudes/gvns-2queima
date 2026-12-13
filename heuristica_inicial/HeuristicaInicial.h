@@ -15,6 +15,10 @@ SolucaoInicial construir_por_grau_relativo(const Graph& grafo);
 
 SolucaoInicial construir_por_grau_relativo_e_gatilho(const Graph& grafo);
 
+SolucaoInicial construir_por_soma_de_grau_e_gatilho(const Graph& grafo);
+
+SolucaoInicial construir_por_folhas_e_soma(const Graph& grafo);
+
 // Converte a sequencia de fontes para o formato de chaves aleatorias usado
 // pelos cinco decodificadores do BRKGA.
 std::vector<double> criar_cromossomo_da_solucao(

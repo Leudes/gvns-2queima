@@ -210,12 +210,12 @@ void mostrar_ajuda(const char* nome_do_programa) {
 
 std::string nome_do_algoritmo(ConjuntoVizinhancas conjunto) {
     if (conjunto == ConjuntoVizinhancas::com_reversao) {
-        return "gvns_sources_reversal";
+        return "gvns_sources_reversal_quatro_construcoes";
     }
     if (conjunto == ConjuntoVizinhancas::ampliadas) {
-        return "gvns_sources_extended";
+        return "gvns_sources_extended_quatro_construcoes";
     }
-    return "gvns_sources_basic";
+    return "gvns_sources_basic_quatro_construcoes";
 }
 
 void criar_cabecalho_se_necessario(const std::string& nome_do_arquivo) {

@@ -77,6 +77,28 @@ void testar_solucoes_iniciais() {
     assert(segunda.avaliacao.completa);
 }
 
+void testar_selecao_entre_quatro_construcoes() {
+    ParametrosGVNS parametros;
+    parametros.limite_avaliacoes_total = 4;
+
+    Graph estrela;
+    for (int vertice = 1; vertice <= 4; vertice++) {
+        estrela.addEdge(0, vertice);
+    }
+    ResultadoGVNS resultado_estrela = BuscaGVNS(estrela).executar(parametros, 123);
+    assert(resultado_estrela.heuristica_inicial == "folhas_soma");
+    assert(resultado_estrela.rodadas_solucao_inicial == 4);
+    assert(resultado_estrela.melhor_solucao.fontes == std::vector<int>({1, 2, 3, 4}));
+    assert(resultado_estrela.convergencia.front().avaliacoes == 4);
+    assert(resultado_estrela.avaliacoes == 4);
+
+    // No triângulo as quatro construções empatam, inclusive nos desempates.
+    Graph triangulo = criar_ciclo(3);
+    ResultadoGVNS resultado_empate = BuscaGVNS(triangulo).executar(parametros, 123);
+    assert(resultado_empate.heuristica_inicial == "folhas_soma");
+    assert(resultado_empate.rodadas_solucao_inicial == 3);
+}
+
 void testar_vizinhancas_e_vnd() {
     Graph ciclo = criar_ciclo(12);
     Avaliador avaliador(ciclo);
@@ -306,6 +328,7 @@ void testar_gvns_de_permutacao() {
 int main() {
     testar_avaliacao_e_normalizacao();
     testar_solucoes_iniciais();
+    testar_selecao_entre_quatro_construcoes();
     testar_vizinhancas_e_vnd();
     testar_rejeicao_sem_reparo();
     testar_gvns_completo();

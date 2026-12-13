@@ -8,6 +8,8 @@
 
 namespace {
 
+enum class RegraDeEscolha { grau_relativo, maximo, soma };
+
 class EstadoDaQueima {
 private:
     const Graph& grafo;
@@ -126,7 +128,8 @@ int escolher_por_grau_relativo(const EstadoDaQueima& estado) {
     return escolhido;
 }
 
-int escolher_por_grau_relativo_e_gatilho(const EstadoDaQueima& estado) {
+int escolher_por_grau_relativo_e_gatilho(
+    const EstadoDaQueima& estado, RegraDeEscolha regra) {
     int escolhido = -1;
     int melhor_pontuacao = -1;
 
@@ -139,9 +142,12 @@ int escolher_por_grau_relativo_e_gatilho(const EstadoDaQueima& estado) {
             continue;
         }
 
-        int pontuacao = std::max(
-            estado.grau_relativo[candidato],
-            estado.numero_de_gatilhos[candidato]);
+        int grau = estado.grau_relativo[candidato];
+        int gatilhos = estado.numero_de_gatilhos[candidato];
+        int pontuacao = std::max(grau, gatilhos);
+        if (regra == RegraDeEscolha::soma) {
+            pontuacao = grau + gatilhos;
+        }
 
         bool pontuacao_maior = pontuacao > melhor_pontuacao;
         bool mesma_pontuacao = pontuacao == melhor_pontuacao;
@@ -166,10 +172,22 @@ int escolher_por_grau_relativo_e_gatilho(const EstadoDaQueima& estado) {
     return escolhido;
 }
 
-SolucaoInicial construir(const Graph& grafo, bool combinar_com_gatilho) {
-    EstadoDaQueima estado(grafo, combinar_com_gatilho);
+SolucaoInicial construir(const Graph& grafo, RegraDeEscolha regra,
+                         bool comecar_pelas_folhas = false) {
+    EstadoDaQueima estado(grafo, regra != RegraDeEscolha::grau_relativo);
     SolucaoInicial solucao;
     solucao.fontes_de_queima.reserve(grafo.getOrder());
+
+    // Folhas do grafo original: cada uma precisa de uma queima direta.
+    std::vector<int> folhas;
+    if (comecar_pelas_folhas) {
+        for (std::size_t v = 0; v < grafo.getOrder(); ++v) {
+            if (grafo.getVertexDegree(v) == 1) {
+                folhas.push_back(static_cast<int>(v));
+            }
+        }
+    }
+    std::size_t proxima_folha = 0;
 
     while (!estado.todos_queimados()) {
         solucao.numero_de_rodadas++;
@@ -181,10 +199,12 @@ SolucaoInicial construir(const Graph& grafo, bool combinar_com_gatilho) {
 
         int escolhido;
 
-        if (combinar_com_gatilho) {
-            escolhido = escolher_por_grau_relativo_e_gatilho(estado);
-        } else {
+        if (proxima_folha < folhas.size()) {
+            escolhido = folhas[proxima_folha++];
+        } else if (regra == RegraDeEscolha::grau_relativo) {
             escolhido = escolher_por_grau_relativo(estado);
+        } else {
+            escolhido = escolher_por_grau_relativo_e_gatilho(estado, regra);
         }
 
         if (escolhido == -1) {
@@ -202,11 +222,19 @@ SolucaoInicial construir(const Graph& grafo, bool combinar_com_gatilho) {
 }  // namespace
 
 SolucaoInicial construir_por_grau_relativo(const Graph& grafo) {
-    return construir(grafo, false);
+    return construir(grafo, RegraDeEscolha::grau_relativo);
 }
 
 SolucaoInicial construir_por_grau_relativo_e_gatilho(const Graph& grafo) {
-    return construir(grafo, true);
+    return construir(grafo, RegraDeEscolha::maximo);
+}
+
+SolucaoInicial construir_por_soma_de_grau_e_gatilho(const Graph& grafo) {
+    return construir(grafo, RegraDeEscolha::soma);
+}
+
+SolucaoInicial construir_por_folhas_e_soma(const Graph& grafo) {
+    return construir(grafo, RegraDeEscolha::soma, true);
 }
 
 std::vector<double> criar_cromossomo_da_solucao(
